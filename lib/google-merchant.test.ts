@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { products } from "@/data/products";
-import { getMerchantItems, renderMerchantXml, escapeMerchantXml } from "@/lib/google-merchant";
+import { getMerchantItems, getMerchantCatalog, renderMerchantXml, escapeMerchantXml } from "@/lib/google-merchant";
 import { getGoogleProductId } from "@/lib/google-product-fields";
 import { getProductSchema, organizationWebsiteSchema } from "@/lib/seo";
 import { getVisibleProducts } from "@/lib/products";
@@ -47,14 +47,42 @@ describe("Google Merchant", () => {
     expect(item({ price })).toBeUndefined();
   });
 
-  it("exclui serviço, indisponível, orçamento, imagem ausente e rota inválida", () => {
+  it("exclui serviço, orçamento, imagem ausente e rota inválida", () => {
     for (const override of [
-      { stockStatus: "Indisponível" }, { stockStatus: "Serviço" }, { category: "Serviços" },
+      { stockStatus: "Serviço" }, { category: "Serviços" },
       { priceLabel: "Sob orçamento" }, { images: [] }, { images: ["/produtos/ausente.jpg"] },
       { images: ["https://example.com/a.jpg"] }, { slug: "../checkout" }, { id: "" }, { description: "" }
     ] as Partial<Product>[]) {
       expect(item(override), JSON.stringify(override)).toBeUndefined();
     }
+  });
+
+  it("conserva o ID do produto temporariamente indisponível e informa out_of_stock", () => {
+    const unavailable = { ...product, stockStatus: "Indisponível" as const };
+    expect(item(unavailable)).toMatchObject({ id: product.id, availability: "out_of_stock" });
+    expect(getProductSchema(unavailable).offers).toMatchObject({ availability: "https://schema.org/OutOfStock" });
+    expect(item({ stockStatus: "Sob encomenda" })).toMatchObject({ availability: "in_stock" });
+    expect(item()).not.toHaveProperty("availability_date");
+    expect(item()).not.toHaveProperty("quantity");
+  });
+
+  it("registra exclusões sem misturar diagnósticos ou campos internos no XML", () => {
+    const report = getMerchantCatalog([
+      { ...product, price: null }, { ...product, id: "empty-title", name: "<br>" },
+      { ...product, id: "empty-description", description: "<script>secret</script>" }
+    ], images);
+    expect(report.items).toEqual([]);
+    expect(report.excluded.map((entry) => entry.reason)).toEqual(["price", "title", "description"]);
+    const enriched = { ...product, secret: "private-service-role", technicalNotes: "private-notes", customer: "private-customer" };
+    const xml = renderMerchantXml(getMerchantItems([enriched], images));
+    expect(xml).not.toMatch(/private-|technicalNotes|customer|secret|excluded/);
+  });
+
+  it("não transforma percentual, Pix ou parcelamento em preço anunciado", () => {
+    expect(item({ discountPercent: 20, cashDiscountPercent: 10, installmentsCount: 12 })).toMatchObject({ price: "590.00 BRL" });
+    expect(item({ discountPercent: 20 })).not.toHaveProperty("sale_price");
+    expect(item({ oldPrice: 590 })).not.toHaveProperty("sale_price");
+    expect(item({ oldPrice: 700.001 })).not.toHaveProperty("sale_price");
   });
 
   it("usa apenas imagens adicionais reais e distintas, preservando a principal", () => {

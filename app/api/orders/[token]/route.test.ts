@@ -51,12 +51,12 @@ describe("confirmation token endpoint", () => {
 
 const paidOrder: PublicOrder = {
   orderNumber: "MJ-000123", createdAt: "2026-09-29T12:00:00.000Z",
-  paymentStatus: "paid", statusStage: "payment_approved", deliveryMethod: "pickup",
-  shippingAddress: null, shippingCarrier: null, shippingService: null,
-  shippingDeadlineDays: null, trackingCode: null, subtotalCents: 360000,
-  shippingCents: 0, discountCents: 0, totalCents: 360000,
+  paymentStatus: "paid", statusStage: "payment_approved", deliveryMethod: "shipping",
+  shippingAddress: null, shippingCarrier: "Transportadora de teste", shippingService: "Normal",
+  shippingDeadlineDays: 5, trackingCode: null, subtotalCents: 360000,
+  shippingCents: 1499, discountCents: 0, totalCents: 361499,
   paidAt: "2026-09-29T12:05:00.000Z", paymentMethod: "pix", installments: 1,
-  receiptUrl: null, items: []
+  receiptUrl: null, items: [{ ...confirmationFixture().items[0], unitPriceCents: 360000, subtotalCents: 360000 }]
 };
 function fraudulentRequest(requestToken = token) {
   const query = new URLSearchParams({ value: "999999", totalCents: "99999900",
@@ -79,7 +79,12 @@ describe("GET /api/orders/[token] como fonte da conversão (regressões preserva
     expect(response.status).toBe(404); expect(mocks.order).toHaveBeenCalledOnce();
     expect(mocks.order).toHaveBeenCalledWith(token); expect(getGoogleAdsPurchase(body)).toBeNull();
   });
-  it("retorna somente dados do backend sem cache e usa seu valor e identificador reais", async () => {
+  it("não converte um pedido marcado pago sem itens verificáveis", async () => {
+    mocks.order.mockResolvedValue({ ...paidOrder, items: [] });
+    const response = await GET(fraudulentRequest(), { params: Promise.resolve({ token }) });
+    expect(getGoogleAdsPurchase(await response.json())).toBeNull();
+  });
+  it("retorna dados do backend sem cache e usa o valor sem frete e o identificador real", async () => {
     mocks.order.mockResolvedValue(paidOrder);
     const response = await GET(fraudulentRequest(), { params: Promise.resolve({ token }) }); const body = await response.json();
     expect(response.status).toBe(200); expect(response.headers.get("cache-control")).toBe("private, no-store, max-age=0");

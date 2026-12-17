@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { OrderConfirmationView } from "@/components/order-confirmation";
+import { GoogleAdsOrderRecovery } from "@/components/google-ads-order-recovery";
 import { OrderShipmentTracking } from "@/components/order-shipment-tracking";
 import { getPublicOrder } from "@/lib/checkout/orders";
 import { parseConfirmationOrder } from "@/lib/checkout/confirmation";
@@ -29,7 +30,7 @@ export default async function OrderProgressPage() {
 
   const order = parseConfirmationOrder(raw);
   const shipment = order ? await getPrivateShipment(token.data, order) : null;
-  return <OrderConfirmationView tracking shipmentStatus={shipment?.status}
+  return <><GoogleAdsOrderRecovery order={order} /><OrderConfirmationView tracking shipmentStatus={shipment?.status}
     shipment={shipment ? <OrderShipmentTracking shipment={shipment} /> : null}
-    state={{ order, phase: order ? "ready" : "temporary_error", refreshing: false }} />;
+    state={{ order, phase: order ? "ready" : "temporary_error", refreshing: false }} /></>;
 }

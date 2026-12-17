@@ -1,51 +1,91 @@
-# Google Ads — conversão Compra
+# Google Ads — conversão Compra, Fase 2
 
-## Arquitetura
+Esta implementação melhora a recuperação no navegador. Não cria envio pelo servidor, migração, alteração de pedidos, cobrança ou configuração no Google Ads. A arquitetura independente do retorno do comprador está descrita em [proposta separada](google-ads-server-proposal.md) e depende de autorização específica.
 
-A Google Tag usa o componente global `components/google-analytics.tsx`, já incluído uma vez em `app/layout.tsx`. `next/script` carrega um único `gtag.js` com `afterInteractive`, após a inicialização client-side da fila. Não há acesso a `window` no SSR nem alteração em metadata/layout. O GA4 configurado em `NEXT_PUBLIC_GA_MEASUREMENT_ID` continua ativo; quando ausente, Ads funciona sozinho.
+## Tag e fonte do pagamento
 
-Identificadores públicos:
+A Google Tag continua no único componente global `components/google-analytics.tsx`, incluído em `app/layout.tsx`. O carregamento compartilhado de `gtag.js` e a configuração do GA4 não foram alterados nesta fase.
 
 - Google Ads: `AW-18482833340`.
-- Compra: `AW-18482833340/t-gCCNS624odELzPpu1E`.
+- Destino Compra: `AW-18482833340/t-gCCNS624odELzPpu1E`.
 - Moeda: `BRL`.
 
-## Fonte confiável e momento do disparo
+`OrderConfirmation` recebe o pedido pela resposta atual e válida de `GET /api/orders/{token}`, sem cache. A página de acompanhamento recebe um snapshot público consultado pelo servidor no fluxo existente, após autenticação de acompanhamento. Ambas entregam esse snapshot a `trackGoogleAdsPurchaseWhenReady`.
 
-`OrderConfirmation` consulta `GET /api/orders/{token}` sem cache. Somente depois de uma resposta HTTP válida e ainda pertencente à requisição/token ativo, entrega o pedido a `trackGoogleAdsPurchaseWhenReady`. Essa função exige `paymentStatus === "paid"`, `paidAt` válido, `totalCents` inteiro positivo e `orderNumber` válido. A conversão aguarda também o carregamento do script da Google Tag.
+`getGoogleAdsPurchase` exige `paymentStatus === "paid"`, `paidAt` válido, número de pedido no formato esperado e snapshot financeiro reconciliável. A elegibilidade temporal é conferida antes da observação. Redirect, abertura da página, clique em pagar ou parâmetros da URL não comprovam pagamento.
 
-O backend existente consulta a API oficial `payment_check` da InfinitePay no webhook. Exige `success`, `paid` e `paid_amount > 0`, compara `amount` com o valor solicitado e então chama `ecommerce_confirm_payment`. O redirect do gateway, o clique em pagar e a montagem do componente não confirmam uma compra.
+A confirmação continua pertencendo ao backend existente: validação oficial da InfinitePay, conferência dos valores e persistência da confirmação. Nenhuma transição financeira foi adicionada ao navegador. `transaction_id` é o `orderNumber` persistido, estável entre páginas e tentativas. Não é criado um identificador novo a cada envio.
 
-Payload comercial permitido:
+## Valor comercial
 
-- `value`: `ecommerce_orders.total_cents / 100`, exposto pela API como `totalCents`. É o total do pedido, com os descontos e frete persistidos pelo servidor. Não usa `paid_amount`, que pode incluir diferenças da operação do gateway.
-- `transaction_id`: `ecommerce_orders.order_number`, exposto como `orderNumber`; é o mesmo identificador estável usado pelo GA4 existente.
-- `currency`: `BRL`.
-- `send_to`: destino Compra acima.
+`lib/purchase-value.ts` calcula o faturamento dos produtos a partir dos itens do pedido já precificados pelo servidor. O cálculo usa centavos inteiros e exige:
 
-Nenhum preço, estado de pagamento ou ID de transação é extraído da URL. O único parâmetro utilizado pela página é o token de consulta; a API valida UUID e existência do pedido. Nenhum token, CPF, e-mail, endereço, gravação ou credencial é copiado para a conversão. `new_customer` não é enviado porque não existe uma classificação confiável disponível nesse fluxo.
+- `unitPriceCents × quantity === subtotalCents` de cada item;
+- soma dos itens igual ao subtotal do pedido;
+- `subtotalCents + shippingCents - discountCents === totalCents`;
+- quantidades, totais e demais centavos válidos, sem exceder inteiros seguros.
 
-## Duplicidades e carregamento
+O `value` é a soma dos produtos dividida por 100, excluindo frete. Produtos de R$ 900,00 mais R$ 30,00 de frete resultam em `value: 900`, com `currency: "BRL"`. Promoções já incorporadas ao preço unitário persistido permanecem refletidas no valor. Não se usa preço atual do catálogo, total do carrinho, valor da URL nem recebimento líquido do gateway.
 
-Uma marca por destino e pedido em memória impede repetição durante rerenders, Strict Mode e montagens repetidas. `localStorage` preserva a marca em F5 e revisitas. Um pedido futuro tem outra chave e pode converter normalmente. Se o armazenamento estiver indisponível ou duas abas enviarem simultaneamente, o mesmo `transaction_id` permite ao Google Ads deduplicar a ação.
+O modelo atual não informa a alocação de um desconto adicional entre produtos e frete. Por isso, `discountCents` diferente de zero bloqueia o evento com o resultado `purchase_discount_unresolved`, em vez de inventar uma distribuição. Snapshot inválido retorna `purchase_snapshot_invalid`. Esses resultados são códigos do helper; esta fase não cria uma fila persistente de diagnósticos. Nenhum imposto é inferido ou subtraído sem campo confiável.
 
-A marca é salva após a chamada ao `gtag`; erro de execução não marca a compra. A prontidão do script usa um evento local: respostas rápidas da API aguardam o carregamento, e desmontagem/troca de token cancela esse acompanhamento. Nenhuma chamada ao gateway/banco foi adicionada pela medição.
+A regra corresponde à abordagem conservadora da correção pendente do GA4, que continua em sua cópia isolada. Não significa que o GA4 publicado já esteja corrigido. A integração futura deve comparar os dois cálculos com os mesmos pedidos antes da publicação.
 
-## Atribuição e privacidade
+## Pagamentos tardios e retorno ao pedido
 
-A Google Tag está em todas as páginas públicas e usa o mecanismo nativo de atribuição/cookies do Google Ads. Não há armazenamento próprio de GCLID/GBRAID/WBRAID nem alteração do redirect da InfinitePay. O retorno já usa o domínio da loja, onde os cookies continuam disponíveis no mesmo navegador.
+`lib/checkout/confirmation-polling.ts` mantém a consulta rápida nos primeiros 120 segundos. Depois, consulta a cada 30 segundos até o limite absoluto de 15 minutos. O aviso de espera pode aparecer após os 120 segundos enquanto as consultas continuam. A consulta é somente de leitura e usa o endpoint existente.
 
-O contexto enviado à tag mantém `gclid`, `gbraid`, `wbraid`, `gclsrc`, `_gl` e parâmetros UTM. Demais parâmetros e fragmentos são removidos de `page_location`/`page_referrer`, principalmente o token privado da confirmação. A URL real do navegador não é alterada. A atribuição continua sujeita a consentimento, bloqueadores e restrições do navegador; não foi implementada uma nova política de consentimento nesta tarefa.
+Quando a página fica oculta ou o navegador fica offline, a consulta é suspensa e a requisição ativa é cancelada. Retorno ao foco, visibilidade ou rede pode provocar nova consulta, respeitando o limite absoluto e sem requisições simultâneas. Pagamento confirmado, falha, análise, pedido inexistente ou desmontagem encerram o observador conforme o estado retornado. Um estado de análise que posteriormente se torne pago exige nova consulta por revisita.
 
-## Limitações e validação
+`GoogleAdsOrderRecovery` permite recuperar uma compra elegível ao retornar à página de acompanhamento. Essa página usa o snapshot novo do servidor, mas não ganhou polling próprio: se estiver aberta com pedido pendente, é necessário atualizar ou revisitar para obter a confirmação posterior.
 
-- A conversão Ads depende de o cliente abrir/manter a confirmação depois de o pagamento ser registrado. Fechar a página antes disso pode perder a conversão; o GA4 via outbox existente permanece separado e inalterado.
-- O polling existente para fora de `pending`. Uma aprovação posterior de um pedido em análise exige nova consulta/revisita.
-- O retorno de `gtag` confirma o envio ao mecanismo de medição, não a recepção/atribuição no painel do Google. Bloqueadores e falhas de rede podem impedir a medição.
-- Um navegador pode executar JavaScript manualmente; esta implementação impede que parâmetros da URL se tornem dados de compra, mas uma tag client-side não é um mecanismo antifraude contra execução arbitrária no próprio navegador.
-- SQL/RLS das funções de pagamento estão em infraestrutura externa, conforme `docs/checkout.md`; a auditoria avaliou o contrato de backend e os testes existentes, sem modificar o banco.
-- Não enviar `purchase` adicional ao GA4 pelo navegador nem importar outra ação para contar a mesma venda em duplicidade. A ação Ads configurada no painel deve corresponder ao destino informado.
+Fechar o navegador encerra a execução. Uma revisita pode recuperar a medição dentro dos limites abaixo; sem retorno do comprador não há envio pelo navegador. Pagamentos após 15 minutos dependem de nova consulta/revisita. Não há promessa de cobertura integral sem a arquitetura pelo servidor.
 
-Executar `npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run build` e `git diff --check`. Os testes cobrem configuração única, convivência com GA4, SSR, privacidade, atribuição, valor/ID, estados inválidos, URL manipulada, deduplicação, carregamento tardio e cancelamento. Não realizar compra paga sem autorização.
+## Ativação e proteção do histórico
 
-Referências oficiais: [Next.js 14 — Script](https://nextjs.org/docs/14/app/api-reference/components/script), [roteamento da Google Tag](https://developers.google.com/tag-platform/gtagjs/routing), [deduplicação por transaction_id](https://support.google.com/google-ads/answer/6386790?hl=en).
+`NEXT_PUBLIC_GOOGLE_ADS_PURCHASE_V2_START_AT` deve conter o instante de ativação autorizado em ISO 8601 com fuso explícito. **Vazio, inválido ou sem fuso desativa a compra V2.** A data deve ser definida apenas na publicação autorizada, sem retroagir para recuperar pedidos antigos.
+
+O pedido precisa ter sido criado a partir desse marco; `paidAt` deve ser igual ou posterior à criação, não estar no futuro e ter menos de 24 horas no relógio do navegador. Pedidos criados antes da ativação, inclusive os ainda pendentes naquele instante, ficam excluídos. Uma nova publicação não deve avançar ou retroagir o marco sem avaliar essa consequência.
+
+`NEXT_PUBLIC_GOOGLE_ADS_PURCHASE_ENABLED=false` desativa as compras V2. As duas variáveis são públicas e incorporadas ao bundle: alterações exigem novo build/publicação. Essa chave não é um desligamento remoto de abas ou bundles antigos já carregados. A tag global e o GA4 permanecem independentes.
+
+As marcas legadas de compra já processada são respeitadas, evitando reenviar pedidos por simples troca da implementação. Não limpar marcas nem reiniciar contadores como procedimento de recuperação.
+
+## Tentativas, concorrência e deduplicação
+
+`lib/google-ads-delivery.ts` observa uma compra por até 15 minutos por montagem, limitada também às 24 horas após o pagamento. Aguarda carregamento da tag, rede e página visível. No máximo três tentativas são registradas por destino e pedido, com intervalos mínimos de 30 segundos e depois 5 minutos entre chamadas. Revisitas respeitam os contadores persistidos quando o armazenamento está disponível.
+
+A tentativa é registrada **antes** de chamar `gtag`. Uma chamada que retorna sem erro não vira uma marca de entrega. Os estados locais são `attempted`, `callback_observed` e `exhausted`. O callback da tag encerra as tentativas automáticas daquele registro, mas significa apenas evidência de processamento pelo mecanismo da tag: **não comprova recebimento, atribuição ou registro no Google Ads**. O timeout configurado na tag também limita o alcance dessa evidência. Uma chamada sem callback ou que lança erro pode ser repetida dentro do orçamento. Tentativas esgotadas não são classificadas como entregues.
+
+Web Locks coordena abas por destino e pedido. Se estiver indisponível, rejeitar a solicitação ou demorar mais de um segundo, uma transação de leitura e escrita no IndexedDB faz uma reserva de dois segundos para a origem. Ela guarda apenas o horário de expiração. Duas abas que precisem dessa alternativa simultaneamente disputam a mesma reserva. A aba que perdeu a disputa pode tentar de novo após cinco segundos, respeitando o estado já registrado. A espera pela transação também é limitada a um segundo. Uma transação atrasada ou um callback de lock abandonado não autoriza um envio posterior.
+
+Se o IndexedDB também estiver indisponível, a última alternativa entre abas usa uma reserva de curta duração no `localStorage`. Essa operação não é atômica. A verificação final de elegibilidade e do registro ocorre antes de cada envio. Eventos de gravação de reservas não acordam os demais observadores. O número do pedido aparece na chave local, junto com o destino. O registro contém estado, contadores e horários, sem valor da compra, token ou cadastro do comprador. A expiração lógica não apaga automaticamente as chaves persistidas.
+
+Se falhar a gravação do callback, a evidência mantida na memória da página prevalece sobre um registro antigo. Sem armazenamento compartilhado, a proteção local não cobre abas e recarregamentos de forma confiável. Em situações de falha combinada, perfis diferentes ou troca do mecanismo de coordenação, ainda pode haver chamadas concorrentes. A mesma ação e o mesmo `transaction_id` permitem a deduplicação final pelo Google Ads.
+
+## Consentimento, atribuição e privacidade
+
+`lib/google-ads-consent.ts` observa os comandos públicos de Consent Mode na `dataLayer`; não lê internals do Google nem emite consentimento. Negação explícita de `ad_storage` ou `ad_user_data` bloqueia novas tentativas. Dados de consentimento malformados também bloqueiam. Uma concessão regional não sobrepõe uma negação quando a região do visitante não é conhecida. Atualização global válida pode liberar a observação dentro do prazo.
+
+Ausência de comandos de consentimento **não é tratada como prova de consentimento afirmativo**: a implementação mantém a política própria da Google Tag. Não foi criada uma CMP nem corrigida a política de consentimento global. Uma futura CMP deve publicar seus comandos antes dos eventos de medição; a política e a evidência de consentimento continuam pendentes de revisão para a operação real. Revogação impede novas tentativas observadas, mas não desfaz chamadas já realizadas.
+
+O contexto sanitizado continua preservando `gclid`, `gbraid`, `wbraid`, `gclsrc`, `_gl` e UTM, removendo outros parâmetros e fragmentos, inclusive tokens privados. A URL real não é alterada. A atribuição depende dos mecanismos nativos da tag, do navegador, do consentimento e de bloqueadores. Não foi criada persistência própria de click IDs nem alterado o redirect da InfinitePay.
+
+Nenhum token, CPF, e-mail, endereço, gravação, credencial ou `new_customer` é incluído no payload. Não há novo `purchase` do GA4 pelo navegador. Se a compra GA4 for importada para o Ads, revisar metas para evitar duas ações principais contando a mesma venda: `transaction_id` não deduplica ações diferentes.
+
+## Validação, publicação e rollback
+
+Os testes locais devem usar pedidos sintéticos e uma função `gtag` simulada, bloqueando rede externa no navegador isolado. Cobrir os cenários de pagamento, valor, consentimento, armazenamento, locks, concorrência, carregamento tardio, revisita e expiração. Executar suíte completa, lint, TypeScript, build e verificação de whitespace. Emulação desktop/mobile não substitui teste final nos navegadores reais dos clientes.
+
+Antes da publicação autorizada:
+
+1. Integrar apenas o diff da Fase 2 numa base atual revisada, preservando as tarefas de GA4 e Merchant. Reconciliar alterações que compartilhem arquivos e repetir os testes afetados.
+2. Conferir que o endpoint continua retornando o snapshot confiável, que a ação de site mantém o destino correto e que nenhuma ação GA4 adicional conta a mesma venda como principal.
+3. Definir o marco de ativação no build, confirmar a política de consentimento e revisar a limitação de descontos adicionais. Não fazer backfill de pedidos anteriores.
+4. Publicar somente após autorização, preservar o artefato anterior e validar site, produtos, carrinho, checkout, feed, sitemap e robots sem gerar compra fictícia.
+
+Rollback preferido: desativar compras V2 por flag e rebuild autorizado, preservando tag global, pagamentos e registros. Restaurar um bundle anterior reativa também o comportamento e a regra de valor anteriores, por isso exige avaliação explícita. Não apagar histórico ou marcas para facilitar o rollback.
+
+Na validação real, conectar Tag Assistant e acompanhar uma compra legítima autorizada ou naturalmente realizada. Confirmar ausência de conversão enquanto pendente; após confirmação do backend, conferir destino, moeda, valor líquido dos produtos e número real do pedido. Revisitar/F5 não deve provocar uma nova compra contabilizada. Comparar o pedido com o evento, diagnósticos e relatório do Ads, considerando o tempo de processamento e a elegibilidade de atribuição. Detectar a tag global ou observar o callback isoladamente não valida a conversão. Nunca disparar manualmente um evento fictício para remover o aviso “Configuração incorreta”.
+
+Referências: [parâmetros e callback da Google Tag](https://developers.google.com/tag-platform/gtagjs/reference/parameters), [deduplicação por transaction_id](https://support.google.com/google-ads/answer/6386790?hl=en), [conversões GA4 no Ads](https://support.google.com/google-ads/answer/10632359?hl=en-EN), [proposta pelo servidor](google-ads-server-proposal.md).

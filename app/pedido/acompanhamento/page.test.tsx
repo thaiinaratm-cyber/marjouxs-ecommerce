@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import OrderProgressPage, { dynamic, metadata } from "@/app/pedido/acompanhamento/page";
 import { metadata as confirmationMetadata } from "@/app/pedido/confirmacao/page";
 import { confirmationFixture } from "@/lib/checkout/confirmation.fixture";
+import { GoogleAdsOrderRecovery } from "@/components/google-ads-order-recovery";
+import { OrderConfirmationView } from "@/components/order-confirmation";
 
 const mocks = vi.hoisted(() => ({ cookie: vi.fn(), read: vi.fn(), shipment: vi.fn() }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: mocks.cookie }) }));
@@ -33,8 +35,12 @@ describe("private tracking page", () => {
       shippingAddress: { street: "private-address" }, customer_cpf: "private-cpf" });
     const element = await OrderProgressPage();
     expect(mocks.read.mock.calls).toEqual([[token]]);
-    expect(element.props.tracking).toBe(true);
-    expect(element.props.state.order.orderNumber).toBe("MJ-000123");
+    const [recovery, view] = element.props.children;
+    expect(view.type).toBe(OrderConfirmationView);
+    expect(view.props.tracking).toBe(true);
+    expect(view.props.state.order.orderNumber).toBe("MJ-000123");
+    expect(recovery.type).toBe(GoogleAdsOrderRecovery);
+    expect(recovery.props).toEqual({ order: view.props.state.order });
     expect(JSON.stringify(element.props)).not.toMatch(/private-|public_token|00000000-0000/);
   });
 });

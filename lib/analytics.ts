@@ -1,4 +1,5 @@
 import type { CartItem, Product } from "@/types/product";
+import { readGoogleAnalyticsIdentifiers } from "@/lib/ga4-identifiers";
 
 export const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?.trim() ?? "";
 
@@ -298,28 +299,8 @@ export function trackAddShippingInfo(items: CartItem[], shippingTier: string) {
   });
 }
 
-export function getGoogleAnalyticsIdentifiers() {
-  if (typeof document === "undefined") {
-    return { clientId: null, sessionId: null };
-  }
-
-  const cookies = Object.fromEntries(
-    document.cookie.split(";").flatMap((part) => {
-      const separator = part.indexOf("=");
-      if (separator < 0) return [];
-      return [[part.slice(0, separator).trim(), decodeURIComponent(part.slice(separator + 1))]];
-    })
-  );
-  const gaParts = cookies._ga?.split(".") ?? [];
-  const clientId = gaParts.length >= 4 ? gaParts.slice(-2).join(".") : null;
-  const sessionCookieName = Object.keys(cookies).find((name) => name.startsWith("_ga_"));
-  const sessionCookie = sessionCookieName ? cookies[sessionCookieName] : "";
-  const sessionMatch = sessionCookie.match(/(?:^|\.)s(\d+)(?:\.|$)/) ?? sessionCookie.match(/^GS\d\.\d\.(\d+)/);
-
-  return {
-    clientId,
-    sessionId: sessionMatch?.[1] ?? null
-  };
+export async function getGoogleAnalyticsIdentifiers() {
+  return readGoogleAnalyticsIdentifiers(GA_MEASUREMENT_ID);
 }
 
 export function trackPurchase(transactionId: string, items: CartItem[]) {

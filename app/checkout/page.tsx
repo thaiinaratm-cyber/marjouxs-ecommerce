@@ -557,6 +557,8 @@ export default function CheckoutPage() {
         contactAllowed: recoveryContactAllowed, deliveryMethod, items: paymentItems,
         lineIds: lines.map(line => line.lineId), requestId: intent.requestId
       });
+      const analytics = await getGoogleAnalyticsIdentifiers();
+      assertCurrent();
       const response = await fetch("/api/payments/infinitepay/create", {
         method: "POST",
         cache: "no-store",
@@ -569,7 +571,7 @@ export default function CheckoutPage() {
           items: paymentItems,
           customer: normalizedCustomer,
           delivery,
-          analytics: getGoogleAnalyticsIdentifiers()
+          analytics
         })
       });
       const body = await response.json().catch(() => null);

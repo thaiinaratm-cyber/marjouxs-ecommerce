@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { startConfirmationPolling, CONFIRMATION_POLL_LIMIT_MS, CONFIRMATION_REQUEST_TIMEOUT_MS,
+import { startConfirmationPolling, CONFIRMATION_FAST_POLL_WINDOW_MS, CONFIRMATION_SLOW_POLL_INTERVAL_MS,
+  CONFIRMATION_POLL_LIMIT_MS, CONFIRMATION_REQUEST_TIMEOUT_MS,
   type ConfirmationState } from "@/lib/checkout/confirmation-polling";
 import { confirmationFixture } from "@/lib/checkout/confirmation.fixture";
 
@@ -46,10 +47,10 @@ describe("bounded read-only post-payment observer (no real network)", () => {
     start(); await vi.advanceTimersByTimeAsync(30_000);
     expect(http).toHaveBeenCalledTimes(2); expect(states.at(-1)?.order?.paymentStatus).toBe(paymentStatus);
   });
-  it("pending polling ends after two minutes without changing financial status", async () => {
+  it("pending polling ends after fifteen minutes without changing financial status", async () => {
     start(); await vi.advanceTimersByTimeAsync(CONFIRMATION_POLL_LIMIT_MS + 60_000);
     expect(states.at(-1)).toMatchObject({ phase: "pending_timeout", order: { paymentStatus: "pending" } });
-    expect(http.mock.calls.length).toBeLessThan(25); expect(http.mock.calls.length).toBeGreaterThan(5);
+    expect(http.mock.calls.length).toBeLessThan(60); expect(http.mock.calls.length).toBeGreaterThan(5);
     const count = http.mock.calls.length; await vi.advanceTimersByTimeAsync(60_000); expect(http).toHaveBeenCalledTimes(count);
   });
   it.each(["", "1", "invalid", "MJ-000123"])("malformed reference %s is generic and never queried", value => {
@@ -64,7 +65,7 @@ describe("bounded read-only post-payment observer (no real network)", () => {
     http.mockImplementation(async () => new Response("private error", { status }));
     start(); await vi.advanceTimersByTimeAsync(CONFIRMATION_POLL_LIMIT_MS);
     expect(states.at(-1)).toEqual({ phase: "temporary_error", order: null, refreshing: false });
-    expect(JSON.stringify(states)).not.toContain("private error"); expect(http.mock.calls.length).toBeLessThan(15);
+    expect(JSON.stringify(states)).not.toContain("private error"); expect(http.mock.calls.length).toBeLessThan(50);
   });
   it.each(["offline", "AbortError"])("%s stays neutral and can be consulted again manually", async name => {
     http.mockRejectedValue(new DOMException("secret customer@example.invalid", name));
@@ -132,5 +133,111 @@ describe("bounded read-only post-payment observer (no real network)", () => {
     start(); await vi.advanceTimersByTimeAsync(0); expect(states.at(-1)?.phase).toBe("temporary_error");
     await vi.advanceTimersByTimeAsync(6000); expect(states.at(-1)?.order?.paymentStatus).toBe("paid");
     expect(http).toHaveBeenCalledTimes(2); expect(vi.getTimerCount()).toBe(0);
+  });
+
+  function browserEnvironment() {
+    const browser = Object.assign(new EventTarget(), { navigator: { onLine: true } });
+    const page = Object.assign(new EventTarget(), { hidden: false });
+    vi.stubGlobal("window", browser); vi.stubGlobal("document", page);
+    return { browser, page };
+  }
+
+  it("keeps observing after 120 seconds and recovers a payment confirmed at three minutes", async () => {
+    const started = Date.now();
+    http.mockImplementation(async () => Response.json(confirmationFixture({
+      paymentStatus: Date.now() - started >= 180_000 ? "paid" : "pending",
+      paidAt: Date.now() - started >= 180_000 ? new Date().toISOString() : null
+    })));
+    start(); await vi.advanceTimersByTimeAsync(CONFIRMATION_FAST_POLL_WINDOW_MS);
+    expect(states.at(-1)).toMatchObject({ phase: "pending_timeout", order: { paymentStatus: "pending" } });
+    const count = http.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(CONFIRMATION_SLOW_POLL_INTERVAL_MS - 1);
+    expect(http).toHaveBeenCalledTimes(count);
+    await vi.advanceTimersByTimeAsync(CONFIRMATION_SLOW_POLL_INTERVAL_MS + 1);
+    expect(states.at(-1)).toMatchObject({ phase: "ready", order: { paymentStatus: "paid" } });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not read while initially hidden; visibility resumes an authoritative read", async () => {
+    const { page } = browserEnvironment(); page.hidden = true;
+    start(); await vi.advanceTimersByTimeAsync(180_000); expect(http).not.toHaveBeenCalled();
+    page.hidden = false; page.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(http).toHaveBeenCalledOnce();
+    expect(states.at(-1)).toMatchObject({ phase: "pending_timeout", order: { paymentStatus: "pending" } });
+  });
+
+  it("offline pauses requests and online immediately checks a late payment", async () => {
+    const { browser } = browserEnvironment();
+    start(); await vi.advanceTimersByTimeAsync(0); expect(http).toHaveBeenCalledOnce();
+    browser.navigator.onLine = false; browser.dispatchEvent(new Event("offline"));
+    await vi.advanceTimersByTimeAsync(180_000); expect(http).toHaveBeenCalledOnce();
+    http.mockImplementation(async () => Response.json(confirmationFixture({ paymentStatus: "paid", paidAt: new Date().toISOString() })));
+    browser.navigator.onLine = true; browser.dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(http).toHaveBeenCalledTimes(2); expect(states.at(-1)?.order?.paymentStatus).toBe("paid");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("focus and visibility while a read is pending never overlap requests", async () => {
+    const { browser, page } = browserEnvironment();
+    let resolve!: (response: Response) => void;
+    http.mockImplementationOnce(() => new Promise<Response>(done => { resolve = done; }));
+    start();
+    browser.dispatchEvent(new Event("focus")); page.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(1000); expect(http).toHaveBeenCalledOnce();
+    resolve(Response.json(confirmationFixture({ paymentStatus: "paid", paidAt: new Date().toISOString() })));
+    await vi.advanceTimersByTimeAsync(0); expect(http).toHaveBeenCalledOnce();
+    expect(states.at(-1)?.order?.paymentStatus).toBe("paid"); expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("hiding aborts a stuck read neutrally and a rapid return resumes without a stale response", async () => {
+    const { page } = browserEnvironment();
+    let resolve!: (response: Response) => void;
+    http.mockImplementationOnce(() => new Promise<Response>(done => { resolve = done; }));
+    start(); page.hidden = true; page.dispatchEvent(new Event("visibilitychange"));
+    expect(http.mock.calls[0][1].signal.aborted).toBe(true);
+    page.hidden = false; page.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(1); expect(http).toHaveBeenCalledTimes(2);
+    expect(states.at(-1)?.order?.paymentStatus).toBe("pending");
+    expect(states.some(state => state.phase === "temporary_error")).toBe(false);
+    const count = states.length;
+    resolve(Response.json(confirmationFixture({ paymentStatus: "paid", paidAt: new Date().toISOString() })));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(states).toHaveLength(count); expect(states.at(-1)?.order?.paymentStatus).toBe("pending");
+  });
+
+  it("focus cannot extend the fifteen-minute budget and terminal cleanup removes listeners", async () => {
+    const { browser, page } = browserEnvironment();
+    const removedWindow = vi.spyOn(browser, "removeEventListener");
+    const removedDocument = vi.spyOn(page, "removeEventListener");
+    start(); await vi.advanceTimersByTimeAsync(CONFIRMATION_POLL_LIMIT_MS - 1000);
+    browser.dispatchEvent(new Event("focus")); await vi.advanceTimersByTimeAsync(1000);
+    expect(states.at(-1)?.phase).toBe("pending_timeout"); expect(vi.getTimerCount()).toBe(0);
+    const count = http.mock.calls.length;
+    browser.dispatchEvent(new Event("focus")); browser.dispatchEvent(new Event("online"));
+    page.dispatchEvent(new Event("visibilitychange")); await vi.advanceTimersByTimeAsync(60_000);
+    expect(http).toHaveBeenCalledTimes(count);
+    for (const name of ["focus", "online", "offline"]) expect(removedWindow).toHaveBeenCalledWith(name, expect.any(Function));
+    expect(removedDocument).toHaveBeenCalledWith("visibilitychange", expect.any(Function));
+  });
+
+  it("closing while hidden/offline cleans all observers; reopening starts only a bounded read", async () => {
+    const { browser, page } = browserEnvironment();
+    browser.navigator.onLine = false; page.hidden = true;
+    start(); stop(); expect(vi.getTimerCount()).toBe(0);
+    browser.navigator.onLine = true; page.hidden = false;
+    browser.dispatchEvent(new Event("online")); page.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(0); expect(http).not.toHaveBeenCalled();
+    start(); await vi.advanceTimersByTimeAsync(0); expect(http).toHaveBeenCalledOnce();
+  });
+
+  it("a foreground return expedites the slow polling interval without changing the payment", async () => {
+    const { browser } = browserEnvironment();
+    start(); await vi.advanceTimersByTimeAsync(180_000);
+    const count = http.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(1000); browser.dispatchEvent(new Event("focus"));
+    await vi.advanceTimersByTimeAsync(0); expect(http).toHaveBeenCalledTimes(count + 1);
+    expect(states.at(-1)).toMatchObject({ phase: "pending_timeout", order: { paymentStatus: "pending" } });
   });
 });

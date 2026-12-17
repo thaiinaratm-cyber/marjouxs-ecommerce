@@ -1,6 +1,7 @@
 import { GOOGLE_PRODUCT_BRAND, getGoogleProductAvailability, getGoogleProductId } from "@/lib/google-product-fields";
 import { hasValidPrice } from "@/lib/product-pricing";
 import { absoluteUrl, SITE_NAME, SITE_URL } from "@/lib/seo";
+import { resolveMerchantImage } from "@/lib/google-merchant-images";
 import type { CategoryName, Product } from "@/types/product";
 
 const googleCategories: Partial<Record<CategoryName, string>> = {
@@ -11,7 +12,7 @@ const googleCategories: Partial<Record<CategoryName, string>> = {
 export type MerchantItem = {
   id: string; title: string; description: string; link: string;
   image_link: string; additional_image_link: string[];
-  availability: "in_stock"; price: string; sale_price?: string;
+  availability: "in_stock" | "out_of_stock"; price: string; sale_price?: string;
   condition: "new"; brand: string; google_product_category: string;
   product_type: string; identifier_exists: "false"; material?: string;
 };
@@ -39,38 +40,44 @@ function validAmount(value: unknown): value is number {
     && Number.isSafeInteger(Math.round(value * 100)) && Number(value.toFixed(2)) === value;
 }
 
-function imageUrl(image: string, availableImages: ReadonlySet<string>) {
-  if (!image.startsWith("/produtos/") || !availableImages.has(image)
-    || image.includes("\\") || image.includes("..") || /[?#]/.test(image)
-    || /placeholder|imagem-em-breve/i.test(image)) return undefined;
-  return new URL(image, SITE_URL).href;
-}
+export type MerchantExclusion = {
+  id: string;
+  slug: string;
+  reason: "category" | "availability" | "price" | "identity" | "image" | "title" | "description";
+};
 
-export function getMerchantItems(products: Product[], availableImages: ReadonlySet<string>) {
+// Diagnostics stay outside the public XML and contain only public product identity.
+export function getMerchantCatalog(products: Product[], availableImages: ReadonlySet<string>, supabaseUrl?: string) {
   const items: MerchantItem[] = [];
+  const excluded: MerchantExclusion[] = [];
   const ids = new Set<string>();
   const links = new Set<string>();
   for (const product of products) {
     const category = googleCategories[product.category];
-    if (!category || getGoogleProductAvailability(product) !== "in_stock"
-      || !hasValidPrice(product) || !validAmount(product.price)
-      || !product.id.trim() || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(product.slug)) continue;
-    const primaryImage = imageUrl(product.images[0] ?? "", availableImages);
+    const availability = getGoogleProductAvailability(product);
+    const exclude = (reason: MerchantExclusion["reason"]) => excluded.push({ id: product.id, slug: product.slug, reason });
+    if (!category) { exclude("category"); continue; }
+    if (!availability) { exclude("availability"); continue; }
+    if (!hasValidPrice(product) || !validAmount(product.price)) { exclude("price"); continue; }
+    if (!product.id.trim() || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(product.slug)) { exclude("identity"); continue; }
+    const primaryImage = resolveMerchantImage(product.images[0] ?? "", availableImages, supabaseUrl);
     const title = plainText(product.name).slice(0, 150);
     const description = plainText(product.description).slice(0, 5000);
-    if (!primaryImage || !title || !description) continue;
+    if (!primaryImage) { exclude("image"); continue; }
+    if (!title) { exclude("title"); continue; }
+    if (!description) { exclude("description"); continue; }
     const id = getGoogleProductId(product.id);
     const link = absoluteUrl(`/produtos/${product.slug}`);
     if (ids.has(id.toLowerCase()) || links.has(link)) throw new Error("Duplicate Merchant product");
     ids.add(id.toLowerCase());
     links.add(link);
     const sale = validAmount(product.oldPrice) && product.oldPrice > product.price;
-    const additionalImages = product.images.slice(1).map((image) => imageUrl(image, availableImages))
+    const additionalImages = product.images.slice(1).map((image) => resolveMerchantImage(image, availableImages, supabaseUrl))
       .filter((image): image is string => Boolean(image) && image !== primaryImage);
     items.push({
       id, title, description, link, image_link: primaryImage,
       additional_image_link: Array.from(new Set(additionalImages)).slice(0, 10),
-      availability: "in_stock",
+      availability,
       price: `${(sale ? product.oldPrice! : product.price).toFixed(2)} BRL`,
       ...(sale ? { sale_price: `${product.price.toFixed(2)} BRL` } : {}),
       condition: "new", brand: GOOGLE_PRODUCT_BRAND,
@@ -82,7 +89,11 @@ export function getMerchantItems(products: Product[], availableImages: ReadonlyS
       ...(product.material.trim() ? { material: plainText(product.material) } : {})
     });
   }
-  return items;
+  return { items, excluded };
+}
+
+export function getMerchantItems(products: Product[], availableImages: ReadonlySet<string>, supabaseUrl?: string) {
+  return getMerchantCatalog(products, availableImages, supabaseUrl).items;
 }
 
 export function renderMerchantXml(items: MerchantItem[]) {

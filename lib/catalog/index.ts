@@ -32,7 +32,7 @@ async function readDatabaseProducts(): Promise<Product[]> {
 const readCachedDatabaseProducts = unstable_cache(readDatabaseProducts,
   ["marjouxs-public-catalog-v4"], { revalidate: 300, tags: ["marjouxs-public-catalog"] });
 
-const getPublicCatalog = cache(async (): Promise<Product[]> => {
+const getPublicCatalog = cache(async (fresh = false): Promise<Product[]> => {
   unstable_noStore();
   return resolvePublicCatalog({
     source: getCatalogSource(),
@@ -40,12 +40,12 @@ const getPublicCatalog = cache(async (): Promise<Product[]> => {
     staticProducts: products,
     // Development admin and storefront can run in separate processes/ports.
     // Read fresh data there; production retains the shared invalidation tag.
-    readDatabase: process.env.NODE_ENV === "development" ? readDatabaseProducts : readCachedDatabaseProducts
+    readDatabase: fresh || process.env.NODE_ENV === "development" ? readDatabaseProducts : readCachedDatabaseProducts
   });
 });
 
-export const getPublicProducts = cache(async (): Promise<Product[]> =>
-  getVisibleProducts(await getPublicCatalog())
+export const getPublicProducts = cache(async (options?: { fresh?: boolean }): Promise<Product[]> =>
+  getVisibleProducts(await (options?.fresh ? getPublicCatalog(true) : getPublicCatalog()))
 );
 
 export async function getPublicProductBySlug(slug: string) {
