@@ -13,17 +13,32 @@ type AnalyticsAnchorProps = ComponentProps<"a"> & {
   analyticsEvents: AnalyticsEventSpec | AnalyticsEventSpec[];
 };
 
+// WhatsApp events are handled once at the document level, including plain support links.
+function linkTracking(events: AnalyticsEventSpec | AnalyticsEventSpec[], onClick?: MouseEventHandler<HTMLAnchorElement>) {
+  const list = Array.isArray(events) ? events : [events];
+  const whatsapp = list.find(event => event.name === "whatsapp_click");
+  if (whatsapp) {
+    const position = whatsapp.params?.button_position;
+    const item = whatsapp.params?.item_id;
+    return {
+      "data-whatsapp-position": typeof position === "string" ? position : undefined,
+      "data-whatsapp-item": typeof item === "string" ? item : undefined,
+      onClick
+    };
+  }
+  const handleClick: MouseEventHandler<HTMLAnchorElement> = (event) => {
+    trackEvents(events);
+    onClick?.(event);
+  };
+  return { onClick: handleClick };
+}
+
 export function AnalyticsLink({
   analyticsEvents,
   onClick,
   ...props
 }: AnalyticsLinkProps) {
-  const handleClick: MouseEventHandler<HTMLAnchorElement> = (event) => {
-    trackEvents(analyticsEvents);
-    onClick?.(event);
-  };
-
-  return <Link {...props} onClick={handleClick} />;
+  return <Link {...props} {...linkTracking(analyticsEvents, onClick)} />;
 }
 
 export function AnalyticsAnchor({
@@ -31,10 +46,5 @@ export function AnalyticsAnchor({
   onClick,
   ...props
 }: AnalyticsAnchorProps) {
-  const handleClick: MouseEventHandler<HTMLAnchorElement> = (event) => {
-    trackEvents(analyticsEvents);
-    onClick?.(event);
-  };
-
-  return <a {...props} onClick={handleClick} />;
+  return <a {...props} {...linkTracking(analyticsEvents, onClick)} />;
 }

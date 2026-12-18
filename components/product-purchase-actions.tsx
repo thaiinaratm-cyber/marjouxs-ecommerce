@@ -75,11 +75,10 @@ export function ProductPurchaseActions({
     setMessage("Não foi possível adicionar este produto à sacola.");
   }
 
-  const whatsappEvents = createWhatsappClickEvent("product_page", product);
   if (!canCheckout && !canQuote) return null;
 
   return (
-    <form data-pdp-actions data-pdp-inquiry={product.allowWhatsappQuote ? "" : undefined} onSubmit={addProduct} className="mt-6 grid gap-4">
+    <form data-pdp-actions data-whatsapp-product={product.id} data-pdp-inquiry={product.allowWhatsappQuote ? "" : undefined} onSubmit={addProduct} className="mt-6 grid gap-4">
       {alliance && canCheckout ? (
         <section className="rounded-lg border border-gold/25 bg-pearl p-4 sm:p-5" aria-labelledby="alliance-sizes-title">
           <h2 id="alliance-sizes-title" className="font-serif text-lg font-semibold text-ink">Escolha os dois aros</h2>
@@ -196,7 +195,7 @@ export function ProductPurchaseActions({
             <ShoppingBag aria-hidden="true" size={18} /> Comprar agora
           </button>
         ) : (
-          <AnalyticsAnchor href={whatsappUrl} analyticsEvents={whatsappEvents} target="_blank" rel="noopener noreferrer"
+          <AnalyticsAnchor href={whatsappUrl} analyticsEvents={createWhatsappClickEvent("product_quote", product)} target="_blank" rel="noopener noreferrer"
             className={`${actionClass} w-full`}>
             <MessageCircle aria-hidden="true" size={18} /> Solicitar orçamento no WhatsApp
           </AnalyticsAnchor>
@@ -218,7 +217,7 @@ export function ProductPurchaseActions({
               : "Precisa de ajuda? "}
             <AnalyticsAnchor
               href={whatsappUrl}
-              analyticsEvents={whatsappEvents}
+              analyticsEvents={createWhatsappClickEvent("product_help", product)}
               target="_blank"
               rel="noreferrer"
               className="inline-flex min-h-8 items-center font-semibold text-ink underline decoration-gold underline-offset-4 hover:text-gold"
@@ -235,7 +234,7 @@ export function ProductPurchaseActions({
             <ShoppingBag aria-hidden="true" className="shrink-0" size={17} /> Comprar agora
           </button>
         ) : (
-          <AnalyticsAnchor href={whatsappUrl} analyticsEvents={whatsappEvents} target="_blank" rel="noopener noreferrer"
+          <AnalyticsAnchor href={whatsappUrl} analyticsEvents={createWhatsappClickEvent("product_mobile", product)} target="_blank" rel="noopener noreferrer"
             className={`${actionClass} min-w-0 flex-[1_1_8rem]`}>
             <MessageCircle aria-hidden="true" className="shrink-0" size={17} /> Falar no WhatsApp
           </AnalyticsAnchor>

@@ -36,7 +36,7 @@ export function normalizeGa4SessionId(value: unknown): string | null {
  * it is never converted into an artificial grant. Regional grants cannot undo
  * a denial here because this helper cannot establish the visitor's region.
  */
-function mayReadIdentifiers(browser: GoogleTagBrowser, options: GoogleAnalyticsIdentifierOptions): boolean {
+export function mayReadIdentifiers(browser: GoogleTagBrowser, options: GoogleAnalyticsIdentifierOptions): boolean {
   try {
     const gate = options.isAnalyticsStorageAllowed?.();
     if (gate !== undefined && gate !== true) return false;

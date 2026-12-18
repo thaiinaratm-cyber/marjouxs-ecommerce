@@ -84,7 +84,7 @@ export default function ServicesPage() {
             </p>
             <AnalyticsAnchor
               href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(whatsappMessage)}`}
-              analyticsEvents={createWhatsappClickEvent("services")}
+              analyticsEvents={createWhatsappClickEvent("services_top")}
               target="_blank"
               rel="noreferrer"
               className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-ink px-6 py-3 text-sm font-semibold text-white transition hover:bg-gold sm:w-fit"
@@ -156,7 +156,7 @@ export default function ServicesPage() {
           </div>
           <AnalyticsLink
             href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(whatsappMessage)}`}
-            analyticsEvents={createWhatsappClickEvent("services")}
+            analyticsEvents={createWhatsappClickEvent("services_bottom")}
             target="_blank"
             className="mt-5 inline-flex min-h-12 w-full shrink-0 items-center justify-center gap-2 rounded-full bg-[#25D366] px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1fb457] sm:mt-0 sm:w-auto"
           >

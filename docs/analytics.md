@@ -18,7 +18,7 @@ Use `.env.local` no desenvolvimento e as variáveis de ambiente do Netlify em pr
 - `select_item`: clique em card, imagem, nome ou CTA de produto, com lista e origem.
 - `search`: busca submetida no cabeçalho ou concluída após debounce no catálogo.
 - `category_click`: clique em categoria na Home, mega menu, menu mobile, páginas e rodapé.
-- `whatsapp_click`: clique nos CTAs de WhatsApp, identificado apenas pela localização no site.
+- `whatsapp_click`: clique em link comercial de WhatsApp, com posição, página, contexto e ID público quando disponível.
 - `directions_click`: clique em “Como chegar”.
 - `size_guide_click`: acesso ao guia de tamanhos, com produto quando aplicável.
 - `contact_click`: WhatsApp, Instagram, e-mail e direções na página de contato.
@@ -102,7 +102,7 @@ Referências oficiais: [gtag get](https://developers.google.com/tag-platform/gta
 5. Navegue pelo site e clique nos elementos que deseja validar.
 6. Abra cada evento no DebugView para conferir parâmetros como `location`, `source`, `item_id` e `item_list_name`.
 
-Em desenvolvimento, a configuração envia `debug_mode: true`. Para confirmar a principal conversão atual, clique em qualquer CTA do WhatsApp e procure `whatsapp_click`. Para produto, abra uma página individual e procure `view_item`; volte à lista e clique em um card para conferir `select_item`.
+Em desenvolvimento, a configuração envia `debug_mode: true`. A medição de WhatsApp depende das condições de produção descritas abaixo. Para produto, abra uma página individual e procure `view_item`; volte à lista e clique em um card para conferir `select_item`.
 
 ## Eventos principais
 
@@ -113,3 +113,54 @@ Marque manualmente no GA4 como evento principal:
 - Opcionalmente: `directions_click` e `service_contact_click`.
 
 A camada central permite incluir uma futura decisão de consentimento dentro de `trackEvent` e do componente de carregamento, sem reescrever os componentes instrumentados.
+
+## Cliques de WhatsApp e telefone fixo
+
+Um clique indica intenção de abrir o WhatsApp ou iniciar uma ligação. Não confirma conversa, chamada atendida, pedido ou venda. Os dois canais usam o mesmo observador e a tag global existente. O navegador controla a abertura do link nativo sem depender da tag.
+
+### Ativação independente
+
+Configure somente em Production na Netlify, antes de um build autorizado. Não altere as variáveis de Compra nem o fluxo GA4 existente.
+
+| Canal | Chave pública de build | Destino direto do Ads | Evento GA4 |
+| --- | --- | --- | --- |
+| WhatsApp | `NEXT_PUBLIC_GOOGLE_ADS_WHATSAPP_ENABLED=true` | `AW-18482833340/mT-mCK7CuM8dELzPpu1E` | `whatsapp_click` |
+| Fixo | `NEXT_PUBLIC_GOOGLE_ADS_PHONE_ENABLED=true` | `AW-18482833340/uAnVCNzYu88dELzPpu1E` | `phone_click` |
+
+- Cada chave controla apenas a conversão direta do seu canal. Ausente ou diferente de `true`, desativa essa conversão. O observador só é instalado em build de produção na origem `https://marjouxsjoias.com.br`. Os eventos do GA4 dependem de `NEXT_PUBLIC_GA_MEASUREMENT_ID`.
+- Nenhum clique envia valor monetário, moeda ou ID de transação. Manter a ação telefônica como secundária no Google Ads. Contagem, categoria e otimização pertencem à conta. Não importar os eventos do GA4 como novas conversões do Ads.
+- Para interromper uma ação direta, desative a respectiva chave e gere novo build. Para desfazer toda a mudança, restaure o deploy anterior e alinhe a branch em uma publicação autorizada. Não há migration.
+
+### Ligação para a loja
+
+Os dois links usam `tel:+551151945314` e a constante pública do fixo em `lib/constants.ts`. O campo `telephone` da loja no JSON-LD usa o mesmo número. O celular permanece nos links de WhatsApp.
+
+No GA4, `phone_click` descreve a página sanitizada, o contexto `store_call` e a posição `contact_landline` em Contato ou `footer_landline` no rodapé. Não contém telefone, mensagem, URL de destino, parâmetro da URL, produto ou referência de pedido. A posição histórica de WhatsApp `footer_phone` continua sob `whatsapp_click`. Não use o nome da posição isolado para identificar o canal.
+
+### Campos do GA4 e cobertura
+
+O único `whatsapp_click` por interação inclui `location` (grupo histórico), `source_page`, `button_position`, `commercial_context` e, quando disponível, `item_id` do catálogo público. Nos produtos a origem é o modelo da rota e o item vem da peça exibida ou do cartão clicado. O evento `contact_click` já usado pelos dois links de contato é mantido no GA4, sem gerar outra conversão do Ads.
+
+| Local | Posições |
+| --- | --- |
+| Globais | floating_button, footer_phone, footer_specialist, footer_link |
+| Início e ajuda compartilhada | home_hero, store_section, help_card |
+| Produto e relacionados | product_quote, product_mobile, product_help, related_products |
+| Contato e serviços | contact_card, contact_cta, services_top, services_bottom |
+| Institucionais e pós-venda | about, size_guide, warranty, order_support |
+
+O cabeçalho e a grade de categorias não têm CTA próprio. Nas categorias valem os links globais existentes. Para novos pontos, registre a posição em `lib/whatsapp-tracking.ts` e marque o link com `createWhatsappClickEvent` ou `data-whatsapp-position`. Não dispare o evento em outro manipulador.
+
+### Consentimento e privacidade
+
+Somente cliques nativos confiáveis em destinos comerciais permitidos são elegíveis. Os dois canais compartilham o mesmo controle de consentimento e filas em memória. A abertura é nativa. O mesmo link tem uma proteção de 600 ms contra duplo acionamento. Sem tag pronta, o clique fica até cinco segundos na memória da página, sem armazenamento persistente. Após o primeiro envio não há retentativa, mesmo que a função lance erro. Uma chamada não comprova recebimento pela plataforma.
+
+O observador verifica os comandos públicos de consentimento por destino antes de aguardar e de enviar, além de GPC, DNT e opt-out. Não gera permissões. Sem sinal explícito, vale a política da tag compartilhada. Não é uma plataforma de consentimento. A nova instrumentação não lê a mensagem nem transmite telefone, destino do link, parâmetros, fragmentos, dados do pedido ou valor.
+
+Antes de ativar, confira no fluxo Web do GA4 a medição otimizada de cliques de saída. O evento automático `click` pode coletar `link_url`, incluindo o texto predefinido. Audite e, se necessário, desligue a coleta automática de cliques de saída ou aplique uma configuração de privacidade aprovada antes de publicar. A coleta automática funciona separadamente dos dois eventos personalizados. Confira também as dimensões personalizadas necessárias aos relatórios. Nenhuma configuração de conta é feita por este código.
+
+### Validação futura
+
+1. No Tag Assistant, conecte a loja após a publicação autorizada. Confirme uma única tag global e ausência de conversões de contato na navegação.
+2. Acompanhe um clique legítimo por canal, com consentimento. Conforme o link, confira o destino direto correto e um único `whatsapp_click` ou `phone_click` no GA4. Verifique a abertura do aplicativo esperado, a posição e a origem sem informações privadas. Não deve haver Compra nem disparo cruzado de outro canal. O `contact_click` da página de contato continua exclusivo do WhatsApp entre esses dois canais.
+3. Verifique se a medição automática de cliques de saída não registrou o endereço de WhatsApp ou o link de discagem. Confira consentimento negado e bloqueio da tag em ambiente de teste com tráfego externo bloqueado. Não faça chamadas ou cliques artificiais em produção.

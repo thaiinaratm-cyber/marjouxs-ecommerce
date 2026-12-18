@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { WHATSAPP_NUMBER } from "@/lib/constants";
-import { trackCategoryClick, trackWhatsappClick } from "@/lib/analytics";
+import { trackCategoryClick } from "@/lib/analytics";
 
 type HeroSlide = {
   image: string;
@@ -107,7 +107,7 @@ export function HomeHeroSlider() {
               href={whatsappUrl}
               target="_blank"
               rel="noreferrer"
-              onClick={() => trackWhatsappClick("home")}
+              data-whatsapp-position="home_hero"
               className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#25D366] px-6 py-3 text-sm font-semibold text-white shadow-sm ring-1 ring-white/20 transition hover:bg-[#1ebe5d] hover:shadow-soft sm:w-auto"
             >
               <WhatsappIcon size={18} />

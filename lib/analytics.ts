@@ -94,20 +94,10 @@ export function createCategoryClickEvent(
   };
 }
 
-export function createWhatsappClickEvent(location: string, product?: Product): AnalyticsEventSpec {
+export function createWhatsappClickEvent(position: string, product?: Product): AnalyticsEventSpec {
   return {
     name: "whatsapp_click",
-    params: {
-      location,
-      ...(product
-        ? {
-            item_id: product.id,
-            item_name: product.name,
-            item_category: product.category,
-            value: getProductValue(product)
-          }
-        : {})
-    }
+    params: { button_position: position, item_id: product?.id }
   };
 }
 
@@ -220,11 +210,6 @@ export function trackSearch(searchTerm: string, source: string) {
     search_term: normalizedTerm,
     source
   });
-}
-
-export function trackWhatsappClick(location: string, product?: Product) {
-  const event = createWhatsappClickEvent(location, product);
-  return trackEvent(event.name, event.params);
 }
 
 export function trackDirectionsClick(location: string) {

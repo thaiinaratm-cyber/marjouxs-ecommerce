@@ -110,7 +110,7 @@ describe("breadcrumbs e schemas centrais", () => {
 
     expect(store).toMatchObject({
       name: "Marjouxs Joalheria",
-      telephone: "+5511915818241"
+      telephone: "+551151945314"
     });
     expect(website).toMatchObject({
       potentialAction: {

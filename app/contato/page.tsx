@@ -1,8 +1,8 @@
 import Image from "next/image";
-import { Clock, Instagram, Mail, MapPin, MessageCircle, Navigation } from "lucide-react";
+import { Clock, Instagram, Mail, MapPin, MessageCircle, Navigation, Phone } from "lucide-react";
 import { AnalyticsLink } from "@/components/analytics-link";
 import { createContactClickEvent, createDirectionsClickEvent, createWhatsappClickEvent } from "@/lib/analytics";
-import { WHATSAPP_NUMBER } from "@/lib/constants";
+import { STORE_PHONE, STORE_PHONE_HREF, WHATSAPP_NUMBER } from "@/lib/constants";
 
 export const metadata = {
   title: "Contato e Loja Física | Marjouxs Joalheria",
@@ -29,6 +29,13 @@ export default function ContactPage() {
       text: "+55 11 91581-8241",
       href: whatsappUrl,
       action: "Iniciar atendimento"
+    },
+    {
+      icon: Phone,
+      title: "Telefone fixo",
+      text: STORE_PHONE.display,
+      href: STORE_PHONE_HREF,
+      action: "Ligar para a loja"
     },
     {
       icon: Instagram,
@@ -73,6 +80,7 @@ export default function ContactPage() {
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
         <div className="grid gap-3">
           {contactItems.map((item) => {
+            const isPhone = item.href === STORE_PHONE_HREF;
             const cardContent = (
               <>
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-champagne/70 text-gold">
@@ -82,7 +90,10 @@ export default function ContactPage() {
                   <strong className="block font-serif text-lg font-semibold text-ink">{item.title}</strong>
                   <span className="mt-1 block break-words text-sm leading-6 text-taupe">{item.text}</span>
                   {item.action ? (
-                    <span className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.1em] text-[#168c45]">
+                    <span className={isPhone
+                      ? "mt-2 inline-flex rounded-full bg-ink px-4 py-2 text-xs font-semibold text-white transition group-hover:bg-[#805b25]"
+                      : "mt-2 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.1em] text-[#168c45]"
+                    }>
                       {item.action}
                     </span>
                   ) : null}
@@ -90,18 +101,26 @@ export default function ContactPage() {
               </>
             );
 
-            const analyticsEvents =
-              item.title === "WhatsApp oficial"
-                ? [createWhatsappClickEvent("contact"), createContactClickEvent("whatsapp")]
-                : item.title === "Instagram"
-                  ? createContactClickEvent("instagram")
-                  : createContactClickEvent("email");
-
             const cardClassName =
               "group flex min-h-[92px] gap-4 rounded-lg border bg-white p-4 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-soft " +
               (item.title === "WhatsApp oficial"
                 ? "border-[#25D366]/40 hover:border-[#25D366]"
                 : "border-black/10 hover:border-gold/60");
+
+            if (isPhone) {
+              return (
+                <a key={item.title} href={STORE_PHONE_HREF} data-phone-position="contact_landline" className={cardClassName}>
+                  {cardContent}
+                </a>
+              );
+            }
+
+            const analyticsEvents =
+              item.title === "WhatsApp oficial"
+                ? createWhatsappClickEvent("contact_card")
+                : item.title === "Instagram"
+                  ? createContactClickEvent("instagram")
+                  : createContactClickEvent("email");
 
             return item.href ? (
               <AnalyticsLink
@@ -170,7 +189,7 @@ export default function ContactPage() {
                 href={whatsappUrl}
                 target="_blank"
                 rel="noreferrer"
-                analyticsEvents={[createWhatsappClickEvent("contact"), createContactClickEvent("whatsapp")]}
+                analyticsEvents={createWhatsappClickEvent("contact_cta")}
                 className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#25D366] px-5 py-3 text-sm font-semibold uppercase text-white transition duration-200 hover:bg-[#1ebe5d]"
               >
                 <MessageCircle size={18} /> Falar no WhatsApp

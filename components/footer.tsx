@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { Clock, CreditCard, Instagram, Mail, MessageCircle, MapPin, ShieldCheck, Truck } from "lucide-react";
+import { Clock, CreditCard, Instagram, Mail, MessageCircle, MapPin, Phone, ShieldCheck, Truck } from "lucide-react";
 import { AnalyticsAnchor, AnalyticsLink } from "@/components/analytics-link";
 import { createCategoryClickEvent, createSizeGuideClickEvent, createWhatsappClickEvent } from "@/lib/analytics";
-import { WHATSAPP_NUMBER } from "@/lib/constants";
+import { STORE_PHONE, STORE_PHONE_HREF, WHATSAPP_NUMBER } from "@/lib/constants";
 
 const atendimentoLinks = [
   { href: `https://wa.me/${WHATSAPP_NUMBER}`, label: "Falar no WhatsApp", external: true },
@@ -75,9 +75,17 @@ export function Footer() {
             Joias, alianças, relógios e serviços de joalheria com atendimento personalizado.
           </p>
           <div className="mt-5 grid gap-3 text-sm leading-6 text-white/80">
-            <AnalyticsAnchor analyticsEvents={createWhatsappClickEvent("footer")} className="inline-flex items-center gap-2 transition hover:text-gold" href={`https://wa.me/${WHATSAPP_NUMBER}`} target="_blank" rel="noreferrer">
+            <AnalyticsAnchor analyticsEvents={createWhatsappClickEvent("footer_phone")} className="inline-flex items-center gap-2 transition hover:text-gold" href={`https://wa.me/${WHATSAPP_NUMBER}`} target="_blank" rel="noreferrer">
               <MessageCircle size={16} /> Atendimento pelo WhatsApp: (11) 91581-8241
             </AnalyticsAnchor>
+            <a
+              href={STORE_PHONE_HREF}
+              data-phone-position="footer_landline"
+              className="inline-flex min-h-11 items-center gap-2 transition hover:text-gold"
+            >
+              <Phone aria-hidden="true" className="shrink-0 text-gold" size={16} />
+              <span>Ligar para a loja <span className="whitespace-nowrap font-semibold">{STORE_PHONE.display}</span></span>
+            </a>
             <span className="inline-flex items-start gap-2">
               <MapPin className="mt-0.5 shrink-0" size={16} />
               <span>
@@ -107,7 +115,7 @@ export function Footer() {
             href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent("Olá, Marjouxs! Gostaria de falar com um especialista.")}`}
             target="_blank"
             rel="noreferrer"
-            analyticsEvents={createWhatsappClickEvent("footer")}
+            analyticsEvents={createWhatsappClickEvent("footer_specialist")}
             className="mt-5 inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-gold px-5 py-3 text-sm font-semibold text-white transition hover:bg-white hover:text-ink"
           >
             <MessageCircle size={18} /> Falar com especialista
@@ -118,7 +126,7 @@ export function Footer() {
           <div className="mt-4 grid gap-2.5 text-sm leading-6 text-white/80">
             {atendimentoLinks.map((item) =>
               item.external ? (
-                <AnalyticsLink key={item.label} href={item.href} analyticsEvents={createWhatsappClickEvent("footer")} target="_blank" rel="noreferrer" className="transition hover:text-gold">
+                <AnalyticsLink key={item.label} href={item.href} analyticsEvents={createWhatsappClickEvent("footer_link")} target="_blank" rel="noreferrer" className="transition hover:text-gold">
                   {item.label}
                 </AnalyticsLink>
               ) : (

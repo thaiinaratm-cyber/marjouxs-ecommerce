@@ -1,3 +1,4 @@
+import { STORE_PHONE } from "@/lib/constants";
 import { categories } from "@/data/categories";
 import { getCategoryFilterHref, getProductCategoryFilter } from "@/lib/category-navigation";
 import { normalizeText } from "@/lib/format";
@@ -184,7 +185,7 @@ export const organizationWebsiteSchema = {
       url: SITE_URL,
       image: absoluteUrl("/images/loja-marjouxs.jpg"),
       email: "marjouxsgold@gmail.com",
-      telephone: "+5511915818241",
+      telephone: STORE_PHONE.number,
       sameAs: ["https://www.instagram.com/marjouxs/"],
       hasMerchantReturnPolicy: {
         "@type": "MerchantReturnPolicy",

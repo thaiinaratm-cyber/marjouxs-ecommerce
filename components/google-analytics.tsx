@@ -3,6 +3,7 @@
 import Script from "next/script";
 import { Suspense, useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
+import { observeContactClicks } from "@/lib/whatsapp-tracking";
 import { trackPageView } from "@/lib/analytics";
 import {
   GOOGLE_TAG_SCRIPT_URL,
@@ -37,6 +38,7 @@ export function GoogleAnalytics() {
 
   useEffect(() => {
     setIsInitialized(initializeGoogleTag());
+    return observeContactClicks();
   }, []);
 
   if (!isInitialized) return null;
