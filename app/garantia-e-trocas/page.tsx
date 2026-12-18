@@ -31,6 +31,7 @@ export default function WarrantyPage() {
           <p>
             O cliente pode solicitar análise em caso de defeito de fabricação. A peça passará por avaliação técnica e,
             sendo confirmado defeito de fabricação, será realizado reparo, ajuste ou substituição conforme o caso.
+            O prazo de 7 dias para arrependimento não limita os direitos e prazos legais em caso de defeito.
           </p>
           <p>
             A garantia não cobre mau uso, quedas, riscos, desgaste natural, contato com produtos químicos, oxidação por
@@ -48,38 +49,41 @@ export default function WarrantyPage() {
               Trocas e Devoluções — Compras Online
             </h2>
             <p>
-              Para compras realizadas pelo site, o cliente poderá solicitar a devolução por arrependimento no prazo de
-              até 7 dias corridos contados a partir do recebimento do produto, conforme a legislação aplicável.
+              Nas compras online, você tem 7 dias corridos, contados a partir do recebimento do produto, para exercer
+              o direito de arrependimento, sem precisar justificar sua decisão.
+            </p>
+            <p>
+              A devolução por arrependimento é gratuita. A Marjouxs paga o frete de retorno.
+              Não cobramos taxa de reposição de estoque.
             </p>
             <p>
               Para solicitar uma troca ou devolução, entre em contato com a Marjouxs pelo WhatsApp ou pelos canais de
               atendimento informados no site.
             </p>
             <p>
-              O produto deverá ser devolvido em condições adequadas, acompanhado de seus acessórios e embalagem quando aplicável.
-            </p>
-            <p>
-              Após o recebimento da peça, ela poderá passar por conferência antes da conclusão do processo de devolução.
+              Ao devolver a peça, inclua os acessórios que a acompanham e, quando aplicável, a embalagem.
             </p>
           </section>
 
           <section className="grid gap-3 text-sm leading-7 text-taupe sm:text-base" aria-labelledby="reembolso">
             <h2 id="reembolso" className="font-serif text-2xl font-semibold text-ink">Reembolso</h2>
             <p>
-              Após a aprovação da devolução, o reembolso será processado em até 7 dias, utilizando forma compatível com
-              o meio de pagamento utilizado na compra, observados os prazos da instituição financeira ou operadora responsável.
+              Assim que você comunicar o arrependimento, a Marjouxs devolverá de imediato todos os valores pagos,
+              incluindo o frete de entrega, com atualização monetária, conforme o art. 49 do Código de Defesa do Consumidor.
+              Para pagamentos com cartão, solicitaremos imediatamente à operadora o cancelamento da cobrança ou o estorno
+              do valor já cobrado. O prazo para o crédito aparecer na conta ou na fatura depende do processamento pelo
+              banco ou pela operadora do cartão.
             </p>
           </section>
 
           <section className="grid gap-3 text-sm leading-7 text-taupe sm:text-base" aria-labelledby="formas-de-devolucao">
             <h2 id="formas-de-devolucao" className="font-serif text-2xl font-semibold text-ink">Formas de Devolução</h2>
             <ul className="list-disc space-y-2 pl-5">
-              <li>Na loja física da Marjouxs;</li>
-              <li>Por envio, mediante contato prévio com nosso atendimento para receber as orientações.</li>
+              <li>Na loja física da Marjouxs.</li>
+              <li>Por envio, após contato com nosso atendimento.</li>
             </ul>
             <p>
-              Os procedimentos e eventuais custos de envio serão informados pelo atendimento de acordo com o motivo
-              da devolução e a legislação aplicável.
+              Para devoluções por envio, a Marjouxs fornecerá as orientações e o procedimento de logística reversa.
             </p>
           </section>
 
@@ -88,9 +92,9 @@ export default function WarrantyPage() {
               Produtos Personalizados / Sob Encomenda
             </h2>
             <p>
-              Produtos confeccionados sob encomenda, personalizados, gravados ou produzidos em medidas específicas possuem
-              características próprias. Solicitações envolvendo essas peças serão analisadas individualmente, observadas as
-              características da encomenda e os direitos previstos na legislação aplicável.
+              A Marjouxs analisa individualmente os pedidos de troca ou devolução de peças personalizadas, gravadas,
+              feitas sob encomenda ou produzidas em medidas específicas. Essas características não excluem
+              automaticamente os direitos legais do consumidor.
             </p>
           </section>
 
